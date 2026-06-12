@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Online HTML Compiler with VS Code Autocomplete</title>
+    
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <style>
+        /* Custom scrollbar for preview */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background-color: #4b5563;
+            border-radius: 4px;
+        }
+        /* Ensure loader takes full space while Monaco loads */
+        #editor-loading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: #9ca3af;
+            font-family: sans-serif;
+        }
+        /* Ensure Monaco editor fills its container */
+        #editor-container {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white h-screen flex flex-col overflow-hidden font-sans">
+
+    <!-- Header -->
+    <header class="bg-gray-800 border-b border-gray-700 py-3 px-6 flex justify-between items-center shadow-md z-10">
+        <div class="flex items-center gap-3">
+            <svg class="w-6 h-6 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"></path></svg>
+            <h1 class="text-xl font-semibold tracking-wide">Live HTML Editor</h1>
+        </div>
+        <div class="flex gap-3">
+            <button id="format-btn" class="bg-gray-700 hover:bg-gray-600 text-white px-4 py-1.5 rounded text-sm transition-colors duration-200 flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16m-7 6h7"></path></svg>
+                Format
+            </button>
+            <button id="ai-btn" class="bg-purple-600 hover:bg-purple-500 text-white px-4 py-1.5 rounded text-sm font-medium transition-colors duration-200 flex items-center gap-2 shadow-lg shadow-purple-900/50">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                Ask AI
+            </button>
+            <button id="run-btn" class="bg-blue-600 hover:bg-blue-500 text-white px-4 py-1.5 rounded text-sm font-medium transition-colors duration-200 flex items-center gap-2 shadow-lg shadow-blue-900/50">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"></path></svg>
+                Run Code
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 flex flex-col md:flex-row overflow-hidden relative">
+        
+        <!-- Code Editor Panel (Left) -->
+        <div class="w-full md:w-1/2 flex flex-col border-r border-gray-700 relative">
+            <div class="bg-gray-800 text-xs text-gray-400 py-1.5 px-4 uppercase tracking-wider font-semibold border-b border-gray-700 flex justify-between">
+                <span>index.html</span>
+                <span class="text-gray-500 lowercase">VS Code Engine enabled</span>
+            </div>
+            
+            <div class="flex-1 relative overflow-hidden bg-[#1e1e1e]" id="editor-wrapper">
+                <div id="editor-container"></div>
+                <div id="editor-loading">Loading VS Code Engine...</div>
+            </div>
+        </div>
+
+        <!-- Live Preview Panel (Right) -->
+        <div class="w-full md:w-1/2 flex flex-col bg-white h-1/2 md:h-full border-t md:border-t-0 border-gray-700">
+            <div class="bg-gray-100 text-xs text-gray-500 py-1.5 px-4 uppercase tracking-wider font-semibold border-b border-gray-200">
+                Live Preview
+            </div>
+            
+            <div class="flex-1 bg-white relative">
+                <iframe id="preview-frame" class="w-full h-full border-none absolute inset-0" title="Live Preview"></iframe>
+            </div>
+        </div>
+
+        <!-- AI Chat Panel -->
+        <div id="ai-panel" class="absolute inset-y-0 right-0 w-80 md:w-96 bg-gray-900 border-l border-gray-700 shadow-2xl transform translate-x-full transition-transform duration-300 z-50 flex flex-col hidden">
+            <div class="bg-gray-800 p-3 border-b border-gray-700 flex justify-between items-center">
+                <h2 class="text-white font-semibold flex items-center gap-2">
+                    <svg class="w-5 h-5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                    AI Assistant
+                </h2>
+                <button id="close-ai-btn" class="text-gray-400 hover:text-white transition-colors">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            <div id="chat-messages" class="flex-1 overflow-y-auto p-4 flex flex-col gap-3 text-sm">
+                <div class="bg-gray-800 p-3 rounded-lg text-gray-300 self-start max-w-[85%] leading-relaxed border border-gray-700">
+                    Hello! I'm your AI coding assistant. I can see the code you're writing. Ask me to explain concepts, fix bugs, or generate new code!
+                </div>
+            </div>
+            <div class="p-3 border-t border-gray-700 bg-gray-800">
+                <div class="flex gap-2">
+                    <input type="text" id="chat-input" class="flex-1 bg-gray-900 border border-gray-700 rounded px-3 py-2 text-white text-sm focus:outline-none focus:border-purple-500" placeholder="Ask a question..." autocomplete="off">
+                    <button id="send-btn" class="bg-purple-600 hover:bg-purple-500 text-white px-3 py-2 rounded transition-colors flex items-center justify-center">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- RequireJS for loading Monaco Editor -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.6/require.min.js"></script>
+
+    <script>
+        // Initial HTML template
+        const initialCode = `<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Live Webpage</title>
+    <style>
+        /* CSS styles go here! */
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f3f4f6;
+            color: #1f2937;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            text-align: center;
+        }
+        h1 {
+            color: #2563eb;
+            margin-bottom: 0.5rem;
+        }
+        .btn {
+            background-color: #2563eb;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 20px;
+            font-size: 1rem;
+            transition: transform 0.1s;
+        }
+        .btn:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Hello, Developer! 👋</h1>
+    <p>Try typing "h1" or "button" below to see the VS Code autocomplete in action!</p>
+    
+    <button class="btn" onclick="sayHello()">Click Me!</button>
+
+    <script>
+        function sayHello() {
+            const btn = document.querySelector('.btn');
+            btn.textContent = 'Awesome!';
+            btn.style.backgroundColor = '#10b981';
+        }
+    <\/script>
+
+</body>
+</html>`;
+
+        // Configure RequireJS to load Monaco from CDN
+        require.config({ paths: { 'vs': 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.38.0/min/vs' }});
+
+        // Load the Monaco editor module
+        require(['vs/editor/editor.main'], function() {
+            
+            // Remove loading text
+            document.getElementById('editor-loading').style.display = 'none';
+
+            const htmlTags = [
+                'html', 'head', 'title', 'body', 'header', 'footer', 'nav', 'main', 'section', 'article', 'aside', 'details', 'summary',
+                'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div', 'span', 'a', 'img', 'ul', 'ol', 'li', 'table', 'tr', 'td', 'th', 'thead', 'tbody', 'tfoot',
+                'form', 'input', 'button', 'select', 'option', 'textarea', 'label', 'script', 'style', 'link', 'meta'
+            ];
+
+            monaco.languages.registerCompletionItemProvider('html', {
+                provideCompletionItems: function(model, position) {
+                    const word = model.getWordUntilPosition(position);
+                    
+                    // Don't show snippets if we are inside an existing tag (e.g. typing inside <div >)
+                    const textUntilPosition = model.getValueInRange({startLineNumber: position.lineNumber, startColumn: 1, endLineNumber: position.lineNumber, endColumn: position.column});
+                    if (textUntilPosition.match(/<[^>]*$/)) {
+                        return { suggestions: [] };
+                    }
+
+                    const range = {
+                        startLineNumber: position.lineNumber,
+                        endLineNumber: position.lineNumber,
+                        startColumn: word.startColumn,
+                        endColumn: word.endColumn
+                    };
+
+                    const suggestions = htmlTags.map(tag => {
+                        // Self-closing tags
+                        const isSelfClosing = ['img', 'input', 'meta', 'link'].includes(tag);
+                        return {
+                            label: tag,
+                            kind: monaco.languages.CompletionItemKind.Snippet,
+                            insertText: isSelfClosing ? `<${tag} $1/>` : `<${tag}>$1</${tag}>`,
+                            insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                            documentation: `Auto-generate <${tag}> structure`,
+                            range: range
+                        };
+                    });
+
+                    return { suggestions: suggestions };
+                }
+            });
+
+            // Create Monaco Editor Instance
+            const editor = monaco.editor.create(document.getElementById('editor-container'), {
+                value: initialCode,
+                language: 'html',
+                theme: 'vs-dark',
+                automaticLayout: true, // Automatically resizes with the window
+                minimap: { enabled: false }, // Turn off minimap to save space
+                wordWrap: 'on',
+                formatOnPaste: true,
+                formatOnType: true,
+                suggestOnTriggerCharacters: true,
+                quickSuggestions: {
+                    other: true,
+                    comments: true,
+                    strings: true
+                }, // Aggressive autocomplete identical to VS Code
+                snippetSuggestions: 'inline',
+                tabSize: 4,
+                fontSize: 14,
+                fontFamily: "'Consolas', 'Courier New', monospace"
+            });
+
+            const previewFrame = document.getElementById('preview-frame');
+            const runBtn = document.getElementById('run-btn');
+            const formatBtn = document.getElementById('format-btn');
+            
+            // AI Chat Panel Elements
+            const aiBtn = document.getElementById('ai-btn');
+            const aiPanel = document.getElementById('ai-panel');
+            const closeAiBtn = document.getElementById('close-ai-btn');
+            const chatMessages = document.getElementById('chat-messages');
+            const chatInput = document.getElementById('chat-input');
+            const sendBtn = document.getElementById('send-btn');
+            let isAiOpen = false;
+
+            let updateTimeout;
+
+            function updatePreview() {
+                const code = editor.getValue();
+                const previewDocument = previewFrame.contentDocument || previewFrame.contentWindow.document;
+                
+                previewDocument.open();
+                previewDocument.write(code);
+                previewDocument.close();
+            }
+
+            // Listen for changes in the editor with a debounce
+            editor.onDidChangeModelContent(() => {
+                clearTimeout(updateTimeout);
+                // Wait 400ms after user stops typing to update the preview automatically
+                updateTimeout = setTimeout(updatePreview, 400);
+            });
+
+            // Initial compilation on load
+            updatePreview();
+
+            // Manual Run Button
+            runBtn.addEventListener('click', () => {
+                clearTimeout(updateTimeout);
+                updatePreview();
+                
+                // Visual feedback
+                const originalText = runBtn.innerHTML;
+                runBtn.innerHTML = `<svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg> Running...`;
+                setTimeout(() => runBtn.innerHTML = originalText, 500);
+            });
+
+            // Auto-Format Document using VS Code's built-in formatter
+            formatBtn.addEventListener('click', () => {
+                editor.getAction('editor.action.formatDocument').run();
+            });
+
+            // AI Chat Logic
+            aiBtn.addEventListener('click', () => {
+                isAiOpen = !isAiOpen;
+                if(isAiOpen) {
+                    aiPanel.classList.remove('hidden');
+                    // Small timeout allows CSS transition to trigger after removing 'hidden'
+                    setTimeout(() => aiPanel.classList.remove('translate-x-full'), 10);
+                } else {
+                    closeAiPanel();
+                }
+            });
+
+            closeAiBtn.addEventListener('click', closeAiPanel);
+
+            function closeAiPanel() {
+                isAiOpen = false;
+                aiPanel.classList.add('translate-x-full');
+                setTimeout(() => aiPanel.classList.add('hidden'), 300);
+            }
+
+            function appendMessage(text, isUser) {
+                const msgDiv = document.createElement('div');
+                
+                // Basic markdown-like formatting for code blocks and lines
+                let formattedText = text;
+                if (!isUser) {
+                    formattedText = formattedText.replace(/```([\s\S]*?)```/g, '<pre class="bg-gray-900 p-2 rounded mt-2 overflow-x-auto text-xs font-mono border border-gray-700"><code>$1</code></pre>');
+                    formattedText = formattedText.replace(/`([^`]+)`/g, '<code class="bg-gray-900 text-purple-400 px-1 rounded">$1</code>');
+                    formattedText = formattedText.replace(/\n/g, '<br/>');
+                }
+
+                msgDiv.className = `p-3 rounded-lg text-sm max-w-[90%] leading-relaxed ${isUser ? 'bg-purple-600 text-white self-end' : 'bg-gray-800 text-gray-300 self-start border border-gray-700'}`;
+                msgDiv.innerHTML = formattedText;
+                chatMessages.appendChild(msgDiv);
+                chatMessages.scrollTop = chatMessages.scrollHeight;
+            }
+
+            async function sendMessageToAI() {
+                const text = chatInput.value.trim();
+                if(!text) return;
+                
+                appendMessage(text, true);
+                chatInput.value = '';
+                
+                // Show loading indicator
+                const loadingDiv = document.createElement('div');
+                loadingDiv.className = 'p-3 rounded-lg text-sm bg-gray-800 text-gray-400 self-start animate-pulse border border-gray-700';
+                loadingDiv.textContent = 'Thinking...';
+                chatMessages.appendChild(loadingDiv);
+                chatMessages.scrollTop = chatMessages.scrollHeight;
+
+                try {
+                    const currentCode = editor.getValue();
+                    const apiKey = ""; // Canvas injects the API Key automatically at runtime
+                    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+                    
+                    const systemPrompt = "You are an AI coding assistant built directly into an online HTML compiler workspace. The user is currently writing code, and their active editor contains the following HTML/CSS/JS:\n\n```html\n" + currentCode + "\n```\n\nAnswer their query helpfully, keeping answers concise. Provide short code snippets if asked.";
+
+                    const payload = {
+                        contents: [{ parts: [{ text: text }] }],
+                        systemInstruction: { parts: [{ text: systemPrompt }] }
+                    };
+
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    const result = await response.json();
+                    loadingDiv.remove();
+
+                    if (result.candidates && result.candidates[0] && result.candidates[0].content) {
+                        const aiText = result.candidates[0].content.parts[0].text;
+                        appendMessage(aiText, false);
+                    } else {
+                        appendMessage("Sorry, I encountered an unexpected format from the AI.", false);
+                    }
+                } catch (error) {
+                    loadingDiv.remove();
+                    appendMessage("Network error. Could not connect to the AI model.", false);
+                    console.error("AI Error:", error);
+                }
+            }
+
+            sendBtn.addEventListener('click', sendMessageToAI);
+            chatInput.addEventListener('keypress', (e) => {
+                if(e.key === 'Enter') sendMessageToAI();
+            });
+
+        });
+    </script>
+</body>
+</html>
